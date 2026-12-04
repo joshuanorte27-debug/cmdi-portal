@@ -2,8 +2,9 @@ import { useState } from 'react'
 import { Ic, CmdiLogo } from '../components/ui'
 import { useAuth } from '../auth/AuthProvider'
 import { supabaseConfigured } from '../lib/supabase'
+import { ForgotPassword } from './PasswordRecovery'
 
-type Mode = 'signin' | 'signup'
+type Mode = 'signin' | 'signup' | 'forgot'
 
 const EMPTY_SIGNUP = { firstName: '', lastName: '', email: '', phone: '', password: '', confirm: '' }
 
@@ -19,15 +20,15 @@ function Spinner({ label }: { label: string }) {
   )
 }
 
-export function AuthScreen() {
+export function AuthScreen({ initialMode = 'signin', initialNotice = '' }: { initialMode?: Mode; initialNotice?: string }) {
   const { signIn, signUp, notice } = useAuth()
-  const [mode, setMode] = useState<Mode>('signin')
+  const [mode, setMode] = useState<Mode>(initialMode)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [form, setForm] = useState(EMPTY_SIGNUP)
   const [consent, setConsent] = useState(false)
   const [showPw, setShowPw] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState(initialNotice)
   const [success, setSuccess] = useState('')
   const [loading, setLoading] = useState(false)
 
@@ -94,6 +95,17 @@ export function AuthScreen() {
             <CmdiLogo size="lg" className="mx-auto mb-3" />
           </div>
 
+          {mode === 'forgot' ? (
+            <>
+              {error && (
+                <div className="mb-5 px-4 py-3 bg-red-50 border border-red-200 rounded-xl flex items-start gap-2.5 text-sm text-red-600">
+                  <span className="shrink-0 text-red-400 mt-0.5">{Ic.warn}</span>{error}
+                </div>
+              )}
+              <ForgotPassword onBack={() => switchMode('signin')} />
+            </>
+          ) : (
+          <>
           <div className="mb-8">
             <div className="grid grid-cols-2 gap-1 p-1 bg-gray-100 rounded-xl mb-7">
               <button type="button" onClick={() => switchMode('signin')}
@@ -150,8 +162,11 @@ export function AuthScreen() {
                     className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">{Ic.eye(showPw)}</button>
                 </div>
               </div>
+              <div className="flex justify-end -mt-1">
+                <button type="button" onClick={() => switchMode('forgot')} className="text-xs font-semibold text-[#005a00] hover:underline">Forgot password?</button>
+              </div>
               <button type="submit" disabled={loading || !supabaseConfigured}
-                className="w-full py-3 bg-[#005a00] hover:bg-[#004000] disabled:opacity-60 text-white font-semibold text-sm rounded-xl transition-colors shadow-sm mt-2 flex items-center justify-center gap-2">
+                className="w-full py-3 bg-[#005a00] hover:bg-[#004000] disabled:opacity-60 text-white font-semibold text-sm rounded-xl transition-colors shadow-sm flex items-center justify-center gap-2">
                 {loading ? <Spinner label="Signing in…" /> : 'Sign In'}
               </button>
               <p className="text-xs text-gray-400 text-center pt-2">
@@ -205,6 +220,8 @@ export function AuthScreen() {
               </button>
               <p className="text-[11px] text-gray-400 text-center">Teachers and staff: sign up here too. The registrar will upgrade your account.</p>
             </form>
+          )}
+          </>
           )}
         </div>
       </div>

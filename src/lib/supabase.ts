@@ -3,6 +3,13 @@ import { createClient } from '@supabase/supabase-js'
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
 
+/**
+ * True when the page was opened from a "reset your password" email link.
+ * Checked once at startup, before Supabase reads and clears the link from the URL.
+ */
+export const openedFromRecoveryLink =
+  window.location.pathname.startsWith('/reset-password') || /type=recovery/.test(window.location.hash)
+
 /** True when the .env file has both values. The login screen shows a setup message otherwise. */
 export const supabaseConfigured = Boolean(url && anonKey)
 
@@ -68,6 +75,33 @@ export function friendlyError(error: { message?: string } | null | undefined): s
   if (/end_time > start_time|sections_check/i.test(msg)) return 'End time must be after start time.'
   if (/reports_details_check/i.test(msg)) return 'Please describe what happened in at least 10 characters.'
   if (/reports_title_check/i.test(msg)) return 'The title must be 3 to 150 characters.'
+  if (/unsupported phone provider|sms provider|phone.*(not enabled|disabled)|phone logins are disabled/i.test(msg)) return 'Text-message codes are not set up for this school yet. Use the email option instead.'
+  if (/signups not allowed for otp|user not found/i.test(msg)) return 'No account has this verified mobile number. Use the email option, or verify your number in My Account first.'
+  if (/token has expired|invalid.*(otp|token)|otp.*(expired|invalid)/i.test(msg)) return 'That code is wrong or has expired. Request a new one.'
+  if (/should be different from the old password|same_password/i.test(msg)) return 'Your new password must be different from your current one.'
+  if (/for security purposes, you can only request this after (\d+) seconds/i.test(msg)) return `Please wait ${msg.match(/after (\d+) seconds/i)?.[1] ?? 'a few'} seconds before requesting again.`
+  if (/already been registered|email.*already.*(exists|in use)|email_exists/i.test(msg)) return 'Another account already uses this email.'
+  if (/unable to validate email|invalid.*email|email.*invalid/i.test(msg)) return 'Please enter a valid email address.'
+  if (/phone.*(exists|already)/i.test(msg)) return 'Another account already uses this mobile number.'
+  if (/weak.?password|password is too weak|pwned|leaked/i.test(msg)) return 'That password is too easy to guess or has appeared in a data leak. Choose a different one.'
   if (/failed to fetch|networkerror/i.test(msg)) return 'Cannot reach the server. Check your internet connection and the .env values.'
   return msg
+}
+
+// ── Philippine mobile numbers ───────────────────────────────────────────────
+/** "0917 123 4567", "9171234567", "+639171234567" -> "+639171234567" (or null if not a PH mobile) */
+export function toE164PH(input: string): string | null {
+  const digits = input.replace(/[^\d+]/g, '')
+  const m = digits.match(/^(?:\+?63|0)?(9\d{9})$/)
+  return m ? `+63${m[1]}` : null
+}
+/** "+639171234567" -> "0917 123 4567" */
+export function displayPH(e164: string | null | undefined): string {
+  const m = (e164 ?? '').replace(/^\+?63/, '0').match(/^(0\d{3})(\d{3})(\d{4})$/)
+  return m ? `${m[1]} ${m[2]} ${m[3]}` : (e164 ?? '')
+}
+/** Hide most of a number/email when showing where a code was sent */
+export function maskPhone(e164: string): string {
+  const d = displayPH(e164).replace(/\s/g, '')
+  return d.length >= 11 ? `${d.slice(0, 4)} *** ${d.slice(-4)}` : d
 }

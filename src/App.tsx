@@ -23,14 +23,17 @@ import { StaffAnnouncements, StudentAnnouncements } from './pages/Announcements'
 import { CorPage } from './pages/Cor'
 import { StaffDashboard } from './pages/StaffDashboard'
 import { StaffStudents } from './pages/StaffStudents'
+import { MyAccount } from './pages/MyAccount'
+import { SetNewPassword } from './pages/PasswordRecovery'
+import { ConfirmSignOut } from './components/ConfirmSignOut'
 import { ROLE_LABELS, type DbRole, type DbStudentStatus } from './lib/supabase'
 import { Ic, Initials, CmdiLogo, EmptyState, PageSkeleton, SectionHeader, Toast, Modal, BtnPrimary, BtnSecondary, InputBase } from './components/ui'
 
 // ── Types ──────────────────────────────────────────────────────────────────
 type Status = 'Active' | 'Enrolled' | 'Dropped' | 'Graduated' | 'Pending'
-type Tab = 'dashboard' | 'sections' | 'reports' | 'clearance' | 'enroll' | 'students' | 'courses' | 'documents' | 'announcements' | 'admin'
+type Tab = 'dashboard' | 'account' | 'sections' | 'reports' | 'clearance' | 'enroll' | 'students' | 'courses' | 'documents' | 'announcements' | 'admin'
 type UserRole = 'faculty_staff' | 'student'
-type StudentTab = 'home' | 'cor' | 'reports' | 'clearance' | 'enrollment' | 'requirements' | 'subjects' | 'announcements' | 'grades'
+type StudentTab = 'home' | 'account' | 'cor' | 'reports' | 'clearance' | 'enrollment' | 'requirements' | 'subjects' | 'announcements' | 'grades'
 
 interface Session {
   name: string
@@ -1085,6 +1088,7 @@ function StudentPortal({ session, student, students, courses, documents, documen
     { id: 'grades', label: 'Grades', icon: Ic.grades },
     { id: 'reports', label: 'Reports', icon: Ic.warn },
     { id: 'clearance', label: 'Clearance', icon: Ic.check },
+    { id: 'account', label: 'My Account', icon: Ic.person },
   ]
 
   /** Notification links like "/reports" or "/subjects/12" -> tabs */
@@ -1171,7 +1175,7 @@ function StudentPortal({ session, student, students, courses, documents, documen
               <p className="text-[10px] text-green-400 font-mono">{student.id}</p>
             </div>
             {dbStudent && <NotificationBell userId={dbStudent.id} onOpenLink={openStudentLink} />}
-            <Initials name={session.name} size="sm" />
+            <button onClick={() => navigateStudent('account')} title="My Account" className="rounded-full hover:ring-2 ring-white/40 transition-all"><Initials name={session.name} size="sm" /></button>
             <button onClick={onSignOut} title="Sign out" className="w-8 h-8 rounded-lg flex items-center justify-center text-green-300 hover:text-white hover:bg-white/10 transition-colors">{Ic.signOut}</button>
           </div>
         </div>
@@ -1400,6 +1404,10 @@ function StudentPortal({ session, student, students, courses, documents, documen
           <CorPage
             student={{ name: session.name, studentNo: dbStudent.student_no, program: student.program, programName: programName ?? undefined, yearLevel: dbStudent.year_level, email: session.email }}
             enrollment={enr.mine} sections={enr.mySections} term={enr.term} onGoEnroll={() => navigateStudent('enrollment')} />
+        )}
+
+        {tab === 'account' && (
+          <MyAccount onNotify={(m, t) => showStudentNotice(m, t === 'error' ? 'error' : 'success')} />
         )}
 
         {tab === 'reports' && dbStudent && (
@@ -3263,10 +3271,13 @@ export default function App() {
     if (profile?.role === 'teacher' && (tab === 'dashboard' || tab === 'students')) setTab('courses')
   }, [profile?.role, tab])
 
-  function signOut() {
+  const [askSignOut, setAskSignOut] = useState(false)
+  async function signOut() {
     setTab('dashboard')
-    auth.signOut()
+    await auth.signOut()
+    setAskSignOut(false)
   }
+  const signOutDialog = askSignOut ? <ConfirmSignOut onCancel={() => setAskSignOut(false)} onConfirm={signOut} /> : null
 
   function showToast(msg: string, type: 'success' | 'error' | 'info' = 'success') {
     setToast({ msg, type }); setTimeout(() => setToast(null), 3200)
@@ -3463,6 +3474,7 @@ export default function App() {
     { id: 'sections',  label: 'Sections',   icon: Ic.cal },
     { id: 'reports',   label: 'Reports',    icon: Ic.warn },
     { id: 'clearance', label: 'Clearance',  icon: Ic.check },
+    { id: 'account',   label: 'My Account', icon: Ic.person },
     { id: 'students',  label: 'Students',   icon: Ic.students },
     { id: 'courses',   label: 'My Classes', icon: Ic.courses },
     { id: 'announcements', label: 'Announcements', icon: Ic.announcements },
@@ -3476,12 +3488,16 @@ export default function App() {
 
   // ── Route guards: who sees which portal is decided by the role stored in Supabase ──
   if (auth.loading) return <FullScreenLoader label="Loading your account…" />
+  // Opened a password-reset link or verified a text code: choose a new password first
+  if (auth.recovery && auth.session) return <SetNewPassword />
+  if (auth.recovery && !auth.session) return <AuthScreen initialMode="forgot" initialNotice="That reset link has expired or was already used. Request a new one below." />
   if (!auth.session || !profile || !session) return <AuthScreen />
   if (profile.role === 'student' && !dbStudent) return <StudentOnboarding />
   if (session.role === 'student') {
     const student = students.find(item => item.id === session.studentId)
     if (!student) return <FullScreenLoader label="Opening your student portal…" />
     return (
+      <>
       <StudentPortal
         session={session}
         student={student}
@@ -3493,7 +3509,7 @@ export default function App() {
         courseGrades={courseGrades}
         gradeReleases={gradeReleases}
         schoolAnnouncements={schoolAnnouncements}
-        onSignOut={signOut}
+        onSignOut={() => setAskSignOut(true)}
         onEnrollCourse={(studentId, courseCode) => {
           handleEnroll(studentId, courseCode)
         }}
@@ -3536,6 +3552,8 @@ export default function App() {
         onAddComment={handleAddSubjectComment}
         onDeleteComment={handleDeleteSubjectComment}
       />
+      {signOutDialog}
+      </>
     )
   }
 
@@ -3570,7 +3588,7 @@ export default function App() {
               </div>
               <NotificationBell userId={session.userId} placement="up" onOpenLink={link => navigateTo(link.startsWith('/reports') ? 'reports' : link.startsWith('/clearance') ? 'clearance' : 'dashboard')} />
             </div>
-            <button onClick={signOut}
+            <button onClick={() => setAskSignOut(true)}
               className="w-full text-left text-xs text-green-400/70 hover:text-white flex items-center gap-2 transition-colors py-1">
               {Ic.signOut} Sign Out
             </button>
@@ -3614,12 +3632,14 @@ export default function App() {
               ? <MyReports myId={session.userId} onNotify={showToast} />
               : <StaffReports myId={session.userId} onNotify={showToast} />)}
             {tab === 'clearance' && session.dbRole !== 'teacher' && <StaffClearance onNotify={showToast} />}
+            {tab === 'account' && <MyAccount onNotify={showToast} />}
             </div>
             )}
           </div>
         </main>
       </div>
 
+      {signOutDialog}
     </div>
   )
 }

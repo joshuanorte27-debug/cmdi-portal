@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
-import type { Session } from '@supabase/supabase-js'
-import { supabase, friendlyError, type DbProfile, type DbStudent, type DbProgram } from '../lib/supabase'
+import type { Session, User } from '@supabase/supabase-js'
+import { supabase, friendlyError, openedFromRecoveryLink, type DbProfile, type DbStudent, type DbProgram } from '../lib/supabase'
 
 interface SignUpInput {
   firstName: string
@@ -12,6 +12,12 @@ interface SignUpInput {
 
 interface AuthValue {
   session: Session | null
+  /** Supabase Auth user (verified phone, pending new email, etc.) */
+  user: User | null
+  /** True while the user must choose a new password (opened a reset link, or verified an SMS code) */
+  recovery: boolean
+  startRecovery: () => void
+  finishRecovery: () => void
   profile: DbProfile | null
   /** The student's row in public.students. null = has not finished onboarding (or is not a student). */
   student: DbStudent | null
@@ -36,6 +42,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [program, setProgram] = useState<DbProgram | null>(null)
   const [loading, setLoading] = useState(true)
   const [notice, setNotice] = useState('')
+  const [recovery, setRecovery] = useState(openedFromRecoveryLink)
   const loadedFor = useRef<string | null>(null)
 
   const loadUser = useCallback(async (userId: string) => {
@@ -81,7 +88,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (active) setLoading(false)
     })
 
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, next) => {
+      if (event === 'PASSWORD_RECOVERY') setRecovery(true)
       setSession(next)
       if (!next) {
         loadedFor.current = null
@@ -124,7 +132,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   const signOut = useCallback(async () => {
+    setRecovery(false)
     await supabase.auth.signOut()
+  }, [])
+
+  const startRecovery = useCallback(() => setRecovery(true), [])
+  const finishRecovery = useCallback(() => {
+    setRecovery(false)
+    if (window.location.pathname.startsWith('/reset-password') || window.location.hash) window.history.replaceState(null, '', '/')
   }, [])
 
   const refresh = useCallback(async () => {
@@ -132,7 +147,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [session, loadUser])
 
   return (
-    <AuthContext.Provider value={{ session, profile, student, program, loading, notice, signIn, signUp, signOut, refresh }}>
+    <AuthContext.Provider value={{ session, user: session?.user ?? null, recovery, startRecovery, finishRecovery, profile, student, program, loading, notice, signIn, signUp, signOut, refresh }}>
       {children}
     </AuthContext.Provider>
   )
