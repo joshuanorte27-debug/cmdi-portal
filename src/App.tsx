@@ -21,6 +21,8 @@ import { StaffReports } from './pages/StaffReports'
 import { StudentClearance, StaffClearance } from './pages/Clearance'
 import { StaffAnnouncements, StudentAnnouncements } from './pages/Announcements'
 import { CorPage } from './pages/Cor'
+import { StaffDashboard } from './pages/StaffDashboard'
+import { StaffStudents } from './pages/StaffStudents'
 import { ROLE_LABELS, type DbRole, type DbStudentStatus } from './lib/supabase'
 import { Ic, Initials, CmdiLogo, EmptyState, PageSkeleton, SectionHeader, Toast, Modal, BtnPrimary, BtnSecondary, InputBase } from './components/ui'
 
@@ -3257,6 +3259,10 @@ export default function App() {
     })
   }, [profile, dbStudent, dbProgram])
 
+  useEffect(() => {
+    if (profile?.role === 'teacher' && (tab === 'dashboard' || tab === 'students')) setTab('courses')
+  }, [profile?.role, tab])
+
   function signOut() {
     setTab('dashboard')
     auth.signOut()
@@ -3462,7 +3468,7 @@ export default function App() {
     { id: 'announcements', label: 'Announcements', icon: Ic.announcements },
   ]
 
-  const STAFF_ONLY: Tab[] = ['documents', 'enroll', 'sections', 'clearance']
+  const STAFF_ONLY: Tab[] = ['dashboard', 'students', 'documents', 'enroll', 'sections', 'clearance']
   const roleNavItems = session?.dbRole === 'teacher' ? navItems.filter(item => !STAFF_ONLY.includes(item.id)) : navItems
   const staffNavItems = session?.dbRole === 'super_admin'
     ? [...roleNavItems, { id: 'admin' as Tab, label: 'Accounts', icon: Ic.admin }]
@@ -3556,7 +3562,6 @@ export default function App() {
             ))}
           </nav>
           <div className="px-4 py-4 border-t border-white/8">
-            <div className="text-xs text-green-500 mb-3 font-mono tabular-nums">{students.length} students · {courses.length} courses</div>
             <div className="flex items-center gap-2 mb-3">
               <Initials name={session.name} size="sm" />
               <div className="min-w-0 flex-1">
@@ -3593,13 +3598,13 @@ export default function App() {
           <div className="max-w-5xl mx-auto px-5 md:px-8 py-8">
             {pageLoading ? <PageSkeleton table={tab === 'students' || tab === 'admin' || tab === 'enroll' || tab === 'documents'} /> : (
             <div key={tab} className="page-transition">
-            {tab === 'dashboard' && <Dashboard students={students} courses={courses} studentDocs={studentDocs} onNavigate={navigateTo} />}
+            {tab === 'dashboard' && session.dbRole !== 'teacher' && <StaffDashboard onNavigate={(t, f) => navigateTo(t, f)} />}
             {tab === 'admin' && session.dbRole === 'super_admin' && (
               <AccountsAdmin currentUserId={session.userId} currentName={session.name} onNotify={showToast} />
             )}
             {tab === 'enroll' && session.dbRole !== 'teacher' && <StaffEnrollments myRole={session.dbRole} onNotify={showToast} />}
             {tab === 'sections' && session.dbRole !== 'teacher' && <StaffSections onNotify={showToast} />}
-            {tab === 'students'  && <StudentList students={students} initialFilter={studentFilter} onUpdateStatus={handleUpdateStatus} onDelete={handleDelete} onEdit={handleEdit} />}
+            {tab === 'students' && session.dbRole !== 'teacher' && <StaffStudents key={studentFilter} initialFilter={studentFilter} onNavigate={t => navigateTo(t)} onNotify={showToast} />}
             {tab === 'courses' && <TeacherClasses myId={session.userId} myRole={session.dbRole} onNotify={showToast} />}
             {tab === 'documents' && session.dbRole !== 'teacher' && <StaffApprovals myRole={session.dbRole} onNotify={showToast} />}
             {tab === 'announcements' && (session.dbRole === 'teacher'
