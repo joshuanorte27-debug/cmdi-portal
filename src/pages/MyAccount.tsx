@@ -268,7 +268,7 @@ function PhoneCard({ onNotify, refresh, verifiedPhone }: { onNotify: Notify; ref
           </div>
         </form>
       )}
-      <p className="text-[11px] text-gray-400 mt-4">Text messages are sent by the school's SMS provider. If this says texts aren't set up, ask the admin to turn on phone sign-in in Supabase.</p>
+      <p className="text-[11px] text-gray-400 mt-4">Codes are sent by text from the school's SMS service (Semaphore). Standard PH mobile numbers only (09XX XXX XXXX).</p>
     </Card>
   )
 }

@@ -1,4 +1,6 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
+
+const openModals: symbol[] = []
 import type React from 'react'
 import { createPortal } from 'react-dom'
 
@@ -151,13 +153,21 @@ export function Toast({ message, type }: { message: string; type: 'success' | 'e
 export function Modal({ title, children, onClose, size = 'md' }: { title: string; children: React.ReactNode; onClose: () => void; size?: 'sm' | 'md' | 'lg' }) {
   const maxW = { sm: 'max-w-sm', md: 'max-w-lg', lg: 'max-w-2xl' }[size]
   // Close with Esc and stop the page behind from scrolling while the panel is open
+  const closeRef = useRef(onClose)
+  closeRef.current = onClose
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    const id = Symbol('modal')
+    openModals.push(id)
+    // Esc closes only the panel on top when two are stacked
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && openModals[openModals.length - 1] === id) closeRef.current() }
     document.addEventListener('keydown', onKey)
-    const prev = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prev }
-  }, [onClose])
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      openModals.splice(openModals.indexOf(id), 1)
+      if (openModals.length === 0) document.body.style.overflow = ''
+    }
+  }, [])
   // Rendered on <body> so it always sits on the screen, never inside a scrolled or animated page
   return createPortal(
     <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4" onClick={onClose}>

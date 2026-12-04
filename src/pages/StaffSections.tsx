@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Ic, SectionHeader, EmptyState, Modal, BtnPrimary, BtnSecondary } from '../components/ui'
 import { supabase, friendlyError, type DbProgram } from '../lib/supabase'
+import { SubjectForm, SubjectsPanel } from './StaffSubjects'
 import { DAY_CODES, formatSchedule, getCurrentTerm, loadCatalog, type SectionRow, type Term } from '../lib/enrollment'
 
 interface Course { id: number; code: string; title: string; units: number }
@@ -20,6 +21,7 @@ export function StaffSections({ onNotify }: { onNotify: (message: string, type?:
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')
   const [form, setForm] = useState<typeof EMPTY | null>(null)
+  const [view, setView] = useState<'sections' | 'subjects'>('sections')
 
   const load = useCallback(async () => {
     setLoading(true); setError('')
@@ -72,10 +74,22 @@ export function StaffSections({ onNotify }: { onNotify: (message: string, type?:
 
   return (
     <div>
-      <SectionHeader title="Class Sections" subtitle={`${term?.name ?? 'Current term'} · the classes students can pick during enrollment.`}
-        action={<BtnPrimary onClick={() => setForm({ ...EMPTY })}>{Ic.plus} Add section</BtnPrimary>} />
+      <SectionHeader title={view === 'sections' ? 'Class Sections' : 'Subjects'}
+        subtitle={view === 'sections' ? `${term?.name ?? 'Current term'} · the classes students can pick during enrollment.` : 'Every subject the school offers. Sections are created from these.'}
+        action={view === 'sections' ? <BtnPrimary onClick={() => setForm({ ...EMPTY })}>{Ic.plus} Add section</BtnPrimary> : undefined} />
 
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+      <div className="grid grid-cols-2 gap-1 p-1 bg-gray-100 rounded-xl mb-5 w-full sm:w-80">
+        {(['sections', 'subjects'] as const).map(v => (
+          <button key={v} onClick={() => { setView(v); if (v === 'sections') load() }}
+            className={`py-2 px-3 rounded-lg text-sm font-semibold ${view === v ? 'bg-white text-[#005a00] shadow-sm' : 'text-gray-400 hover:text-gray-600'}`}>
+            {v === 'sections' ? 'Class sections' : 'Subjects'}
+          </button>
+        ))}
+      </div>
+
+      {view === 'subjects' && <SubjectsPanel onNotify={onNotify} />}
+
+      {view === 'sections' && <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
         <div className="p-5 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <p className="text-sm text-gray-500"><span className="font-semibold text-gray-800">{rows.length}</span> sections · {rows.reduce((a, s) => a + s.taken, 0)} seats taken</p>
           <div className="relative w-full sm:w-72">
@@ -124,19 +138,21 @@ export function StaffSections({ onNotify }: { onNotify: (message: string, type?:
           {loading && <p className="px-5 py-8 text-sm text-gray-400 text-center">Loading sections…</p>}
           {!loading && filtered.length === 0 && <EmptyState className="m-5" icon={Ic.courses} title="No sections yet" message="Add a section so students can enroll in it." />}
         </div>
-      </div>
+      </div>}
 
       {form && term && (
         <SectionForm form={form} setForm={setForm} term={term} courses={courses} programs={programs} teachers={teachers}
-          onSaved={msg => { setForm(null); onNotify(msg); load() }} />
+          onSaved={msg => { setForm(null); onNotify(msg); load() }}
+          onSubjectAdded={async (id, code) => { await load(); setForm(f => f && { ...f, course: String(id) }); onNotify(`${code} added and selected`) }} />
       )}
     </div>
   )
 }
 
-function SectionForm({ form, setForm, term, courses, programs, teachers, onSaved }: {
+function SectionForm({ form, setForm, term, courses, programs, teachers, onSaved, onSubjectAdded }: {
   form: typeof EMPTY
-  setForm: (f: typeof EMPTY | null) => void
+  setForm: React.Dispatch<React.SetStateAction<typeof EMPTY | null>>
+  onSubjectAdded: (id: number, code: string) => Promise<void>
   term: Term
   courses: Course[]
   programs: DbProgram[]
@@ -145,6 +161,7 @@ function SectionForm({ form, setForm, term, courses, programs, teachers, onSaved
 }) {
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [addingSubject, setAddingSubject] = useState(false)
   const set = <K extends keyof typeof EMPTY>(key: K, value: (typeof EMPTY)[K]) => setForm({ ...form, [key]: value })
   const label = 'block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1.5'
   const input = 'w-full px-3.5 py-2.5 text-sm border border-gray-200 rounded-xl bg-white hover:border-[#008000] transition-colors'
@@ -171,7 +188,10 @@ function SectionForm({ form, setForm, term, courses, programs, teachers, onSaved
         {error && <div className="px-4 py-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-600 flex gap-2">{Ic.warn}{error}</div>}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className={label} htmlFor="sec-course">Subject</label>
+            <div className="flex items-center justify-between">
+              <label className={label} htmlFor="sec-course">Subject</label>
+              <button type="button" onClick={() => setAddingSubject(true)} className="text-[11px] font-semibold text-[#005a00] hover:underline mb-1.5">+ New subject</button>
+            </div>
             <select id="sec-course" value={form.course} onChange={e => set('course', e.target.value)} className={input} required>
               <option value="">Choose a subject</option>
               {courses.map(c => <option key={c.id} value={c.id}>{c.code} — {c.title} ({c.units} u)</option>)}
@@ -227,6 +247,10 @@ function SectionForm({ form, setForm, term, courses, programs, teachers, onSaved
           <BtnPrimary type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save section'}</BtnPrimary>
         </div>
       </form>
+      {addingSubject && (
+        <SubjectForm subject={null} onClose={() => setAddingSubject(false)}
+          onSaved={async created => { setAddingSubject(false); await onSubjectAdded(created.id, created.code) }} />
+      )}
     </Modal>
   )
 }

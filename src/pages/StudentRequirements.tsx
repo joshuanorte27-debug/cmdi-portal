@@ -51,6 +51,7 @@ export function StudentRequirements({ reqs, onNotice }: {
           const state = doc ? doc.status : 'none'
           const pill = PILL[state]
           const canUpload = !doc || doc.status === 'rejected'
+          const canReplace = doc?.status === 'pending'
           const busy = uploading === type.id
           return (
             <div key={type.id} className={`bg-white rounded-2xl border shadow-sm overflow-hidden ${state === 'rejected' ? 'border-red-200' : state === 'verified' ? 'border-green-200' : 'border-gray-100'}`}>
@@ -97,10 +98,24 @@ export function StudentRequirements({ reqs, onNotice }: {
                           onNotice(err ?? `${type.label} uploaded. The Registrar will review it.`, err ? 'error' : 'success')
                         }} />
                     </label>
+                  ) : canReplace ? (
+                    <div className="space-y-2">
+                      <p className="py-2 px-3 rounded-xl text-xs font-semibold text-center bg-amber-50 text-amber-700">Waiting for the Registrar to review</p>
+                      <label className={`block py-2.5 px-3 rounded-xl border text-xs font-semibold text-center transition-colors ${busy ? 'border-gray-200 text-gray-400 cursor-wait' : 'border-[#008000]/40 text-[#005a00] hover:bg-green-50 cursor-pointer'}`}>
+                        {busy ? 'Uploading…' : 'Re-upload (replace file)'}
+                        <input type="file" accept={ACCEPTED_UPLOAD} className="hidden" disabled={busy}
+                          onChange={async event => {
+                            const selected = event.target.files?.[0]
+                            event.target.value = ''
+                            if (!selected) return
+                            if (!window.confirm(`Replace your ${type.label}? The Registrar will review the new file instead.`)) return
+                            const err = await upload(type, selected)
+                            onNotice(err ?? `${type.label} replaced. The Registrar will review the new file.`, err ? 'error' : 'success')
+                          }} />
+                      </label>
+                    </div>
                   ) : (
-                    <p className={`py-2.5 px-3 rounded-xl text-xs font-semibold text-center ${state === 'verified' ? 'bg-green-50 text-[#005a00]' : 'bg-amber-50 text-amber-700'}`}>
-                      {state === 'verified' ? 'Verified by the Registrar' : 'Waiting for the Registrar to review'}
-                    </p>
+                    <p className="py-2.5 px-3 rounded-xl text-xs font-semibold text-center bg-green-50 text-[#005a00]">Verified by the Registrar</p>
                   )}
                 </div>
               </div>

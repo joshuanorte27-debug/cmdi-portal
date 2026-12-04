@@ -104,9 +104,7 @@ export function useMyRequirements(studentId: string | undefined) {
     if (!file.type.startsWith('image/') && file.type !== 'application/pdf') return 'Please attach a photo (JPG/PNG) or a PDF.'
     if (file.size > MAX_UPLOAD_BYTES) return 'The file is larger than 10 MB. Please choose a smaller one.'
     const existing = items.find(i => i.type.id === type.id)?.doc
-    if (existing && existing.status !== 'rejected') {
-      return existing.status === 'verified' ? 'This requirement is already verified.' : 'This requirement is still being reviewed.'
-    }
+    if (existing?.status === 'verified') return 'This requirement is already verified and can no longer be replaced. Ask the Registrar if it needs changing.'
 
     setUploading(type.id)
     try {
@@ -126,6 +124,8 @@ export function useMyRequirements(studentId: string | undefined) {
         await supabase.storage.from('requirements').remove([path])
         return friendlyError(res.error)
       }
+      // Replaced: remove the old file so only the latest copy is kept
+      if (existing && existing.file_path !== path) await supabase.storage.from('requirements').remove([existing.file_path])
       await reload()
       return null
     } finally {

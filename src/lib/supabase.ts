@@ -75,7 +75,11 @@ export function friendlyError(error: { message?: string } | null | undefined): s
   if (/end_time > start_time|sections_check/i.test(msg)) return 'End time must be after start time.'
   if (/reports_details_check/i.test(msg)) return 'Please describe what happened in at least 10 characters.'
   if (/reports_title_check/i.test(msg)) return 'The title must be 3 to 150 characters.'
-  if (/unsupported phone provider|sms provider|phone.*(not enabled|disabled)|phone logins are disabled/i.test(msg)) return 'Text-message codes are not set up for this school yet. Use the email option instead.'
+  // Messages written by our SMS hook (supabase/functions/send-sms) are already friendly: show them as-is.
+  if (/^(the sms provider|the text message|could not reach the sms|only philippine mobile|text messages are not configured)/i.test(msg)) return msg
+  if (/unsupported phone provider|phone (logins|signups|provider) (are |is )?(disabled|not enabled)|sms provider (is )?not (configured|set)/i.test(msg)) return 'Text-message codes are not set up for this school yet. Use the email option instead.'
+  if (/error (running|invoking) hook|hook.*(timeout|failed|unreachable)/i.test(msg)) return "We couldn't send the text right now. Please try again in a minute, or use email instead."
+  if (/email rate limit|over_email_send_rate_limit/i.test(msg)) return 'Too many emails were sent in the last hour. Please try again later. (Admin: set up custom SMTP in Supabase to raise this limit.)'
   if (/signups not allowed for otp|user not found/i.test(msg)) return 'No account has this verified mobile number. Use the email option, or verify your number in My Account first.'
   if (/token has expired|invalid.*(otp|token)|otp.*(expired|invalid)/i.test(msg)) return 'That code is wrong or has expired. Request a new one.'
   if (/should be different from the old password|same_password/i.test(msg)) return 'Your new password must be different from your current one.'

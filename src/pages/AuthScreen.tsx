@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Ic, CmdiLogo } from '../components/ui'
 import { useAuth } from '../auth/AuthProvider'
-import { supabaseConfigured } from '../lib/supabase'
+import { supabase, supabaseConfigured, friendlyError } from '../lib/supabase'
 import { ForgotPassword } from './PasswordRecovery'
 
-type Mode = 'signin' | 'signup' | 'forgot'
+type Mode = 'signin' | 'signup' | 'forgot' | 'check-email'
 
 const EMPTY_SIGNUP = { firstName: '', lastName: '', email: '', phone: '', password: '', confirm: '' }
 
@@ -31,14 +31,27 @@ export function AuthScreen({ initialMode = 'signin', initialNotice = '' }: { ini
   const [error, setError] = useState(initialNotice)
   const [success, setSuccess] = useState('')
   const [loading, setLoading] = useState(false)
+  const [pendingEmail, setPendingEmail] = useState('')
+  const [unconfirmed, setUnconfirmed] = useState(false)
+  const [resendWait, setResendWait] = useState(0)
+  useEffect(() => { if (resendWait > 0) { const t = setTimeout(() => setResendWait(w => w - 1), 1000); return () => clearTimeout(t) } }, [resendWait])
+
+  async function resendConfirmation(to: string) {
+    setError(''); setSuccess('')
+    const { error: err } = await supabase.auth.resend({ type: 'signup', email: to.trim().toLowerCase(), options: { emailRedirectTo: window.location.origin } })
+    if (err) return setError(friendlyError(err))
+    setResendWait(60)
+    setSuccess(`We sent a new confirmation link to ${to.trim()}. Check Spam too.`)
+  }
 
   function switchMode(next: Mode) {
-    setMode(next); setError(''); setSuccess(''); setShowPw(false)
+    setMode(next); setError(''); setSuccess(''); setShowPw(false); setUnconfirmed(false)
   }
 
   async function handleSignIn(e: React.FormEvent) {
     e.preventDefault(); setError(''); setSuccess(''); setLoading(true)
     const err = await signIn(email, password)
+    setUnconfirmed(Boolean(err && /confirm your email/i.test(err)))
     if (err) setError(err)
     setLoading(false)
     // On success the AuthProvider loads the profile and App redirects by role.
@@ -59,8 +72,8 @@ export function AuthScreen({ initialMode = 'signin', initialNotice = '' }: { ini
     setLoading(false)
     if (result.error) return setError(result.error)
     if (result.needsConfirmation) {
-      setSuccess(`Account created. We sent a confirmation link to ${form.email}. Open it, then sign in here.`)
-      setEmail(form.email); setPassword(''); setForm(EMPTY_SIGNUP); setConsent(false); setMode('signin')
+      setPendingEmail(form.email.trim().toLowerCase()); setEmail(form.email.trim().toLowerCase()); setPassword('')
+      setForm(EMPTY_SIGNUP); setConsent(false); setResendWait(60); setMode('check-email')
     }
     // Without email confirmation Supabase signs the user in right away and App shows onboarding.
   }
@@ -95,7 +108,30 @@ export function AuthScreen({ initialMode = 'signin', initialNotice = '' }: { ini
             <CmdiLogo size="lg" className="mx-auto mb-3" />
           </div>
 
-          {mode === 'forgot' ? (
+          {mode === 'check-email' ? (
+            <div className="space-y-5">
+              <div className="w-14 h-14 rounded-2xl bg-green-50 text-[#005a00] flex items-center justify-center scale-110">{Ic.mail}</div>
+              <div>
+                <h2 className="text-2xl font-bold text-gray-900" style={{ fontFamily: 'DM Serif Display, serif' }}>Verify your email</h2>
+                <p className="text-sm text-gray-500 mt-2">We sent a confirmation link to <span className="font-semibold text-gray-800">{pendingEmail}</span>. Open it on this device to activate your account.</p>
+              </div>
+              {error && <div className="px-4 py-3 bg-red-50 border border-red-200 rounded-xl flex items-start gap-2.5 text-sm text-red-600"><span className="shrink-0 mt-0.5">{Ic.warn}</span>{error}</div>}
+              {success && <div className="px-4 py-3 bg-green-50 border border-green-200 rounded-xl flex items-start gap-2.5 text-sm text-[#005a00]"><span className="shrink-0 mt-0.5">{Ic.check}</span>{success}</div>}
+              <ul className="text-xs text-gray-500 space-y-1.5 list-disc pl-4">
+                <li>Check your Spam or Promotions folder if you don't see it.</li>
+                <li>Your account can't be used until the email is confirmed.</li>
+                <li>Wrong email? Just create the account again with the right one.</li>
+              </ul>
+              <button type="button" disabled={resendWait > 0} onClick={() => resendConfirmation(pendingEmail)}
+                className="w-full py-3 rounded-xl border border-[#008000]/40 text-[#005a00] text-sm font-semibold hover:bg-green-50 disabled:text-gray-400 disabled:border-gray-200">
+                {resendWait > 0 ? `Resend email in ${resendWait}s` : 'Resend confirmation email'}
+              </button>
+              <div className="flex justify-between text-xs">
+                <button type="button" onClick={() => switchMode('signup')} className="text-gray-500 hover:text-gray-800 font-semibold">← Use a different email</button>
+                <button type="button" onClick={() => switchMode('signin')} className="text-[#005a00] font-semibold hover:underline">I've confirmed, sign in</button>
+              </div>
+            </div>
+          ) : mode === 'forgot' ? (
             <>
               {error && (
                 <div className="mb-5 px-4 py-3 bg-red-50 border border-red-200 rounded-xl flex items-start gap-2.5 text-sm text-red-600">
@@ -162,6 +198,12 @@ export function AuthScreen({ initialMode = 'signin', initialNotice = '' }: { ini
                     className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">{Ic.eye(showPw)}</button>
                 </div>
               </div>
+              {unconfirmed && (
+                <button type="button" disabled={resendWait > 0} onClick={() => resendConfirmation(email)}
+                  className="w-full py-2.5 rounded-xl border border-[#008000]/40 text-[#005a00] text-xs font-semibold hover:bg-green-50 disabled:text-gray-400 disabled:border-gray-200">
+                  {resendWait > 0 ? `Resend in ${resendWait}s` : `Resend confirmation link to ${email || 'my email'}`}
+                </button>
+              )}
               <div className="flex justify-end -mt-1">
                 <button type="button" onClick={() => switchMode('forgot')} className="text-xs font-semibold text-[#005a00] hover:underline">Forgot password?</button>
               </div>

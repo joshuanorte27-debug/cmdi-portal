@@ -114,8 +114,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signUp = useCallback(async (input: SignUpInput) => {
     setNotice('')
+    const email = input.email.trim().toLowerCase()
+    // One email = one account. If someone started a sign-up with this email but never confirmed it,
+    // remove that abandoned attempt so the real owner can register. Confirmed accounts are never removed.
+    await supabase.rpc('clear_unconfirmed_signup', { p_email: email })
     const { data, error } = await supabase.auth.signUp({
-      email: input.email.trim(),
+      email,
       password: input.password,
       options: {
         // Only names and phone are sent. The role is ALWAYS set to 'student' by the database trigger.
