@@ -3,7 +3,7 @@ import { Ic, SectionHeader, EmptyState, Modal } from '../components/ui'
 import { ReportThread } from '../components/ReportThread'
 import { supabase, friendlyError } from '../lib/supabase'
 import { timeAgo } from '../lib/classes'
-import { REPORT_TYPES, STATUS_LABEL, STATUS_PILL, typeLabel, type Report, type ReportStatus, type ReportType } from '../lib/reports'
+import { REPORT_TYPES, STATUS_LABEL, STATUS_PILL, typeLabel, staffEditReport, type Report, type ReportStatus, type ReportType } from '../lib/reports'
 
 type Filter = 'open' | ReportStatus | 'all'
 interface Named { id: string; first_name: string; last_name: string; student_no?: string }
@@ -87,6 +87,7 @@ export function StaffReports({ myId, onNotify }: { myId: string; onNotify: (mess
                 <div className="flex items-center gap-2">
                   <span className={`text-xs font-semibold ${r.type === 'bullying' ? 'text-red-600' : 'text-gray-500'}`}>{typeLabel(r.type)}</span>
                   <span className="text-xs text-gray-400">· {timeAgo(r.created_at)}</span>
+                  {r.edited_at && <span className="text-[10px] font-semibold uppercase text-blue-500">Edited</span>}
                 </div>
                 <p className="text-sm font-semibold text-gray-900 truncate mt-0.5">{r.title}</p>
                 <p className="text-xs text-gray-400 mt-0.5">From {r.is_anonymous ? (r.reporter_id ? `${names[r.reporter_id] ?? 'reporter'} (anonymous to staff)` : 'Anonymous') : names[r.reporter_id ?? ''] ?? '—'}
@@ -117,6 +118,20 @@ function ReportModal({ report, names, myId, onClose, onNotify }: {
   const [note, setNote] = useState(report.resolution_note ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [editing, setEditing] = useState(false)
+  const [eType, setEType] = useState<ReportType>(report.type)
+  const [eTitle, setETitle] = useState(report.title)
+  const [shown, setShown] = useState({ type: report.type, title: report.title })
+  const [edited, setEdited] = useState(false)
+
+  async function saveDetails() {
+    setBusy(true); setError('')
+    const err = await staffEditReport(report.id, eType, eTitle)
+    setBusy(false)
+    if (err) return setError(err)
+    setShown({ type: eType, title: eTitle.trim() }); setEditing(false); setEdited(true)
+    onNotify('Report details updated')
+  }
 
   async function save() {
     setBusy(true); setError('')
@@ -130,10 +145,30 @@ function ReportModal({ report, names, myId, onClose, onNotify }: {
   }
 
   return (
-    <Modal title={report.title} onClose={() => onClose(false)} size="lg">
+    <Modal title={shown.title} onClose={() => onClose(edited)} size="lg">
       <div className="space-y-5">
+        {editing ? (
+          <div className="bg-gray-50 rounded-xl p-4 space-y-3">
+            <p className="text-xs text-gray-500">Correct the type or title, for example when a complaint is really a bullying case. The reporter's own words in the details are not changed.</p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <select value={eType} onChange={e => setEType(e.target.value as ReportType)} aria-label="Report type" className="px-3 py-2 text-sm border border-gray-200 rounded-xl bg-white">
+                {REPORT_TYPES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
+              </select>
+              <input value={eTitle} onChange={e => setETitle(e.target.value)} maxLength={150} aria-label="Report title" className="sm:col-span-2 px-3 py-2 text-sm border border-gray-200 rounded-xl bg-white" />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => { setEditing(false); setEType(shown.type); setETitle(shown.title) }} className="px-4 py-2 bg-white border border-gray-200 text-gray-700 text-xs font-semibold rounded-xl">Cancel</button>
+              <button type="button" onClick={saveDetails} disabled={busy} className="px-4 py-2 bg-[#005a00] hover:bg-[#004000] disabled:opacity-50 text-white text-xs font-semibold rounded-xl">{busy ? 'Saving…' : 'Save details'}</button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex items-center justify-between gap-3 text-xs text-gray-400">
+            <span>{report.edited_at || edited ? `Edited ${timeAgo(edited ? new Date().toISOString() : report.edited_at!)}` : 'Not edited since it was sent'}</span>
+            <button type="button" onClick={() => setEditing(true)} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 font-semibold text-gray-600 hover:border-[#008000] hover:text-[#005a00]">{Ic.edit} Edit type or title</button>
+          </div>
+        )}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-          <div className="bg-gray-50 rounded-xl p-3"><p className="text-gray-400">Type</p><p className={`font-semibold mt-0.5 ${report.type === 'bullying' ? 'text-red-600' : 'text-gray-800'}`}>{typeLabel(report.type)}</p></div>
+          <div className="bg-gray-50 rounded-xl p-3"><p className="text-gray-400">Type</p><p className={`font-semibold mt-0.5 ${shown.type === 'bullying' ? 'text-red-600' : 'text-gray-800'}`}>{typeLabel(shown.type)}</p></div>
           <div className="bg-gray-50 rounded-xl p-3"><p className="text-gray-400">Reported by</p><p className="font-semibold text-gray-800 mt-0.5">{report.reporter_id ? names[report.reporter_id] ?? '—' : 'Anonymous (hidden from staff)'}</p></div>
           {report.respondent_student_id && <div className="bg-red-50 rounded-xl p-3"><p className="text-red-400">Person involved</p><p className="font-semibold text-red-800 mt-0.5">{names[report.respondent_student_id] ?? 'Student'}</p><p className="text-red-400 mt-0.5">Their Guidance clearance is on hold while this is open.</p></div>}
           {(report.location || report.happened_at) && <div className="bg-gray-50 rounded-xl p-3"><p className="text-gray-400">Where / when</p><p className="font-semibold text-gray-800 mt-0.5">{[report.location, report.happened_at && new Date(report.happened_at).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' })].filter(Boolean).join(' · ')}</p></div>}

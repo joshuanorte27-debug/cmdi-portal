@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Ic, Initials, SectionHeader, PageSkeleton } from '../components/ui'
 import { timeAgo } from '../lib/classes'
 import { formatSchedule } from '../lib/enrollment'
+import { AuditTrail } from '../components/AuditTrail'
 import { loadStaffOverview, STUDENT_STATUS_LABEL, STUDENT_STATUS_PILL, type StaffOverview } from '../lib/directory'
 
 type Go = (tab: 'students' | 'documents' | 'enroll' | 'sections' | 'reports', filter?: string) => void
@@ -160,6 +161,8 @@ export function StaffDashboard({ onNavigate }: { onNavigate: Go }) {
           </div>
         </div>
       </div>
+
+      <AuditTrail />
     </div>
   )
 }

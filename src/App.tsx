@@ -3,6 +3,7 @@ import { useAuth } from './auth/AuthProvider'
 import { AuthScreen } from './pages/AuthScreen'
 import { StudentOnboarding } from './pages/StudentOnboarding'
 import { AccountsAdmin } from './pages/AccountsAdmin'
+import { DataMiningAdmin, MiningIcon } from './pages/DataMiningAdmin'
 import { StudentRequirements } from './pages/StudentRequirements'
 import { StaffApprovals } from './pages/StaffApprovals'
 import { AdmissionBanner, EnrollmentLocked } from './components/AdmissionStatus'
@@ -19,7 +20,7 @@ import { NotificationBell } from './components/NotificationBell'
 import { MyReports } from './pages/MyReports'
 import { StaffReports } from './pages/StaffReports'
 import { StudentClearance, StaffClearance } from './pages/Clearance'
-import { StaffAnnouncements, StudentAnnouncements } from './pages/Announcements'
+import { DashboardAnnouncements, StaffAnnouncements, StudentAnnouncements } from './pages/Announcements'
 import { CorPage } from './pages/Cor'
 import { StaffDashboard } from './pages/StaffDashboard'
 import { StaffStudents } from './pages/StaffStudents'
@@ -31,7 +32,7 @@ import { Ic, Initials, CmdiLogo, EmptyState, PageSkeleton, SectionHeader, Toast,
 
 // ── Types ──────────────────────────────────────────────────────────────────
 type Status = 'Active' | 'Enrolled' | 'Dropped' | 'Graduated' | 'Pending'
-type Tab = 'dashboard' | 'account' | 'sections' | 'reports' | 'clearance' | 'enroll' | 'students' | 'courses' | 'documents' | 'announcements' | 'admin'
+type Tab = 'dashboard' | 'account' | 'sections' | 'reports' | 'clearance' | 'enroll' | 'students' | 'courses' | 'documents' | 'announcements' | 'admin' | 'mining'
 type UserRole = 'faculty_staff' | 'student'
 type StudentTab = 'home' | 'account' | 'cor' | 'reports' | 'clearance' | 'enrollment' | 'requirements' | 'subjects' | 'announcements' | 'grades'
 
@@ -1213,6 +1214,8 @@ function StudentPortal({ session, student, students, courses, documents, documen
                 </div>
               </div>
             </div>
+
+            <DashboardAnnouncements programId={dbStudent?.program_id ?? null} onViewAll={() => navigateStudent('announcements')} />
 
             {dbStudent && (
               <AdmissionBanner student={dbStudent} counts={reqs} onNavigate={navigateStudent}
@@ -3284,7 +3287,7 @@ export default function App() {
   }
 
   function navigateTo(t: Tab, filter?: string) {
-    if (t === 'admin' && session?.dbRole !== 'super_admin') return
+    if ((t === 'admin' || t === 'mining') && session?.dbRole !== 'super_admin') return
     if (t !== tab) {
       setPageLoading(true)
       if (transitionTimer.current) window.clearTimeout(transitionTimer.current)
@@ -3483,7 +3486,7 @@ export default function App() {
   const STAFF_ONLY: Tab[] = ['dashboard', 'students', 'documents', 'enroll', 'sections', 'clearance']
   const roleNavItems = session?.dbRole === 'teacher' ? navItems.filter(item => !STAFF_ONLY.includes(item.id)) : navItems
   const staffNavItems = session?.dbRole === 'super_admin'
-    ? [...roleNavItems, { id: 'admin' as Tab, label: 'Accounts', icon: Ic.admin }]
+    ? [...roleNavItems, { id: 'admin' as Tab, label: 'Accounts', icon: Ic.admin }, { id: 'mining' as Tab, label: 'Data Mining', icon: MiningIcon }]
     : roleNavItems
 
   // ── Route guards: who sees which portal is decided by the role stored in Supabase ──
@@ -3620,6 +3623,7 @@ export default function App() {
             {tab === 'admin' && session.dbRole === 'super_admin' && (
               <AccountsAdmin currentUserId={session.userId} currentName={session.name} onNotify={showToast} />
             )}
+            {tab === 'mining' && session.dbRole === 'super_admin' && <DataMiningAdmin />}
             {tab === 'enroll' && session.dbRole !== 'teacher' && <StaffEnrollments myRole={session.dbRole} onNotify={showToast} />}
             {tab === 'sections' && session.dbRole !== 'teacher' && <StaffSections onNotify={showToast} />}
             {tab === 'students' && session.dbRole !== 'teacher' && <StaffStudents key={studentFilter} initialFilter={studentFilter} onNavigate={t => navigateTo(t)} onNotify={showToast} />}

@@ -24,8 +24,27 @@ export interface Report {
   id: string; type: ReportType; title: string; details: string; is_anonymous: boolean; location: string | null
   happened_at: string | null; respondent_student_id: string | null; status: ReportStatus; assigned_to: string | null
   resolution_note: string | null; created_at: string; updated_at: string; reporter_id: string | null
+  /** Set when the reporter or staff changed the report after it was sent */
+  edited_at?: string | null
 }
 export interface ThreadMsg { id: string; report_id: string; body: string; created_at: string; from_reporter: boolean; is_mine: boolean; author_name: string }
+
+export const isOpenReport = (r: Pick<Report, 'status'>) => r.status === 'submitted' || r.status === 'under_review'
+
+/** Reporter corrects their own report while it is still open. Returns an error message or null. */
+export async function editMyReport(id: string, v: { title: string; details: string; location: string; happened: string }): Promise<string | null> {
+  const { error } = await supabase.rpc('edit_my_report', {
+    p_report: id, p_title: v.title, p_details: v.details, p_location: v.location || null,
+    p_happened_at: v.happened ? new Date(v.happened).toISOString() : null,
+  })
+  return error ? friendlyError(error) : null
+}
+
+/** Staff correct the type and title of a report. Returns an error message or null. */
+export async function staffEditReport(id: string, type: ReportType, title: string): Promise<string | null> {
+  const { error } = await supabase.rpc('staff_edit_report', { p_report: id, p_type: type, p_title: title })
+  return error ? friendlyError(error) : null
+}
 
 export async function loadThread(reportId: string): Promise<ThreadMsg[]> {
   const { data, error } = await supabase.from('report_thread').select('*').eq('report_id', reportId).order('created_at')
